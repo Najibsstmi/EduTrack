@@ -1,8 +1,8 @@
 # Transit PBD
 
-Aplikasi Vite berasingan untuk `transitpbd.cikgustem.com`. Kod UI dan API pengaktifan, login PIN, kelas Sains dan pentaksiran disediakan. Ia telah diuji terhadap data rekaan dengan penyesuai Supabase simulasi; belum diuji pada Supabase/PostgREST sebenar dan belum digunakan untuk data murid sebenar.
+Aplikasi Vite berasingan untuk `transitpbd.cikgustem.com`. Kod UI dan API pengaktifan, login PIN, kelas Sains dan pentaksiran disediakan. Aliran dan ujian keselamatan dijalankan terhadap Supabase/PostgREST setempat dengan data rekaan dan schema minimum; schema serta integrasi production belum disahkan.
 
-Untuk pembangunan: `npm install` dalam `transit-pbd`, kemudian `npm run dev`. Vite sahaja tidak menjalankan fungsi dalam `api/`; halaman login akan memaparkan sambungan tidak tersedia. Ekstrak kurikulum belum disahkan dan belum dimasukkan ke Supabase.
+Untuk pembangunan: `npm install` dalam `transit-pbd`, kemudian `npm run dev`. Vite sahaja tidak menjalankan fungsi dalam `api/`; halaman login akan memaparkan sambungan tidak tersedia. Pengguna telah memasukkan kurikulum Sains Tingkatan 5 sebagai draf di production; ia belum diaktifkan.
 
 Build: `npm run build --prefix transit-pbd`. Untuk deployment berasingan kemudian, gunakan root directory `transit-pbd` dan konfigurasi binaan tersendiri. Jangan gunakan data production untuk ujian.
 

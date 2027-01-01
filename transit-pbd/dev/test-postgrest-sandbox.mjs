@@ -5,7 +5,7 @@ import { createHandler } from '../server/handler.js'
 
 // Disposable local sandbox only. Uses synthetic records; not a production test.
 const url = process.env.LOCAL_SUPABASE_URL
-if (url !== 'http://127.0.0.1:54321') throw new Error('Ujian hanya dibenarkan pada sandbox tempatan')
+if (!['http://127.0.0.1:54321', 'http://127.0.0.1:55421'].includes(url)) throw new Error('Ujian hanya dibenarkan pada sandbox tempatan')
 const serviceKey = process.env.LOCAL_SUPABASE_SERVICE_KEY
 const anonKey = process.env.LOCAL_SUPABASE_ANON_KEY
 if (!serviceKey || !anonKey) throw new Error('Kunci sandbox tempatan diperlukan')
