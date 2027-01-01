@@ -82,7 +82,7 @@ export function TeacherPortal() {
       <label>{activating ? 'PIN baharu (sekurang-kurangnya 8 aksara)' : 'PIN'}<input required type="password" minLength={activating ? 8 : undefined} maxLength={128} autoComplete={activating ? 'new-password' : 'current-password'} placeholder="STEM**" value={pin} onChange={(e) => setPin(e.target.value)} /></label>
       {activating ? <label>Ulang PIN baharu<input required type="password" minLength={8} maxLength={128} autoComplete="new-password" value={pinRepeat} onChange={(e) => setPinRepeat(e.target.value)} /></label> : <label className="remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Ingat sesi saya</label>}
       <button className="button" disabled={busy || teachers.length === 0}>{busy ? 'Sedang memproses…' : activating ? 'Aktifkan PIN' : 'Masuk Sistem'}</button>
-    </form><button className="text-button" type="button" onClick={() => { setActivating(!activating); setPin(''); setError(''); setNotice('') }}>{activating ? 'Kembali ke login' : 'Aktifkan atau tetapkan semula PIN'}</button><p className="footnote">Dapatkan kod pengaktifan daripada pentadbir sekolah.</p>
+    </form>{teachers.some((teacher) => !teacher.activated) && <><button className="text-button" type="button" onClick={() => { setActivating(!activating); setPin(''); setError(''); setNotice('') }}>{activating ? 'Kembali ke login' : 'Aktifkan atau tetapkan semula PIN'}</button><p className="footnote">Dapatkan kod pengaktifan daripada pentadbir sekolah.</p></>}
   </section></main>
   return <Assessment user={user} onLogout={logout} logoutBusy={busy} parentError={error} />
 }
