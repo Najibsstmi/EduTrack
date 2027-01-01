@@ -2,6 +2,8 @@
 
 Aplikasi Vite berasingan untuk `transitpbd.cikgustem.com`. Kod UI dan API pengaktifan, login PIN, kelas Sains dan pentaksiran disediakan. Aliran dan ujian keselamatan dijalankan terhadap Supabase/PostgREST setempat dengan data rekaan dan schema minimum; schema serta integrasi production belum disahkan.
 
+Audit baca sahaja menemui polisi EduTrack sedia ada yang terlalu terbuka untuk profil murid dan kebenaran perubahan peranan pengguna. Pengguna tidak membenarkan perubahan pada production; jangan aktifkan API Transit atau deployment production sehingga risiko ini diselesaikan dengan kelulusan yang sesuai. Perincian ada dalam `TRANSIT_PBD_AUDIT.md`.
+
 Untuk pembangunan: `npm install` dalam `transit-pbd`, kemudian `npm run dev`. Vite sahaja tidak menjalankan fungsi dalam `api/`; halaman login akan memaparkan sambungan tidak tersedia. Pengguna telah memasukkan kurikulum Sains Tingkatan 5 sebagai draf di production; ia belum diaktifkan.
 
 Build: `npm run build --prefix transit-pbd`. Untuk deployment berasingan kemudian, gunakan root directory `transit-pbd` dan konfigurasi binaan tersendiri. Jangan gunakan data production untuk ujian.

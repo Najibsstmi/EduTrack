@@ -35,6 +35,9 @@ try {
   for (const client of [anon, authenticated]) {
     assert.ok((await client.from('transit_teacher_sessions').insert({})).error)
     assert.ok((await client.rpc('transit_reserve_login', { p_access_id: randomUUID() })).error)
+    for (const trigger of ['transit_check_assessment_integrity','transit_check_result_integrity','transit_prevent_history_change']) {
+      assert.ok((await client.rpc(trigger)).error, `${trigger}: fungsi trigger boleh dipanggil terus`)
+    }
   }
 
   const ids = Object.fromEntries('schoolA schoolB teacherA teacherB teacherC accessA accessB accessC classA classB subjectA subjectB studentA studentB enrollmentA enrollmentB assignmentA assignmentB versionA versionB areaA areaB standardA standardB'.split(' ').map(k => [k, randomUUID()]))
