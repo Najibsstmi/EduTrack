@@ -79,6 +79,10 @@ try {
   const otherCookie = otherLogin.headers.get('set-cookie').split(';')[0]
   assert.deepEqual((await (await send('route=options&year=2027','GET',null,{cookie:otherCookie})).json()).assignments,[])
   assert.equal((await send(query(ids.assignmentA,ids.standardA),'GET',null,{cookie:otherCookie})).status,403)
+  for (let attempt = 0; attempt < 4; attempt++) {
+    assert.equal((await send('route=login','POST',{teacher_id:ids.accessC,pin:'PIN-salah',remember:false})).status,401)
+  }
+  assert.equal((await send('route=login','POST',{teacher_id:ids.accessC,pin,remember:false})).status,429)
   const payload = { assignment_id:ids.assignmentA,standard_id:ids.standardA,date:'2027-03-01',expected_version:0,confirm:false,results:[{student_profile_id:ids.studentB,student_enrollment_id:ids.enrollmentB,tp:3}] }
   assert.equal((await send('route=assessment','POST',payload,{cookie})).status,400)
   const after = await send(query(ids.assignmentA,ids.standardA),'GET',null,{cookie})
@@ -99,7 +103,10 @@ try {
   assert.ok((await db.from('transit_assessment_history').update({action:'changed'}).eq('assessment_id',confirmed.id)).error)
   const forbiddenOrigin = await handler(new Request(`${origin}/api/transit?route=logout`,{method:'POST',headers:{'content-type':'application/json',origin:'https://other.example.test',cookie},body:'{}'}))
   assert.equal(forbiddenOrigin.status,403)
-  console.log('Lulus: grants PostgREST, akses tanpa login, pengasingan dua sekolah, tugasan, rekod murid, transaksi dan Origin.')
+  const reset = await db.from('transit_teacher_access').update({credential_version:2}).eq('id',ids.accessA)
+  assert.ifError(reset.error)
+  assert.equal((await send('route=options&year=2027','GET',null,{cookie})).status,401)
+  console.log('Lulus: RLS, grants, had PIN, pembatalan sesi, pengasingan sekolah, tugasan, rekod, sejarah dan Origin.')
 } finally {
   const removed = await db.auth.admin.deleteUser(created.data.user.id)
   if (removed.error) throw removed.error
