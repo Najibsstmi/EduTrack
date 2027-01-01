@@ -1,0 +1,10 @@
+{
+  "status": "cadangan-belum-disahkan-sesi",
+  "note": "Rujukan jadual diberi pengguna; tidak memasukkan Pendidikan Moral atau PJPK. Kelas dikongsi dipaparkan penuh kepada guru yang ditugaskan. Jangan import sehingga sesi, identiti dan padanan kelas EduTrack disahkan.",
+  "teachers": [
+    { "name": "Nuremelia binti Mohamad Rawan", "classes": [{ "form": 2, "class": "INANG" }, { "form": 4, "class": "SUTERA" }, { "form": 5, "class": "KARYAWAN" }, { "form": 5, "class": "SENIMAN" }] },
+    { "name": "Mohd Najib bin Jaafar", "classes": [{ "form": 1, "class": "JAZZ" }, { "form": 2, "class": "ZAPIN" }, { "form": 4, "class": "SONGKET" }, { "form": 5, "class": "BUDAYAWAN" }] },
+    { "name": "Mazlita binti Md Salleh", "classes": [{ "form": 3, "class": "BANGSAWAN" }, { "form": 3, "class": "BONEKA" }, { "form": 4, "class": "CINDAI" }, { "form": 5, "class": "KARYAWAN" }, { "form": 5, "class": "SENIMAN" }] },
+    { "name": "Nur Jannah binti Berhanuddin", "classes": [{ "form": 1, "class": "BALADA" }, { "form": 1, "class": "TANGO" }, { "form": 2, "class": "MASRI" }, { "form": 3, "class": "MUZIKAL" }] }
+  ]
+}
