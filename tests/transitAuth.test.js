@@ -47,7 +47,7 @@ function makeDb() {
 }
 
 test('pengaktifan memerlukan pentadbir EduTrack, PIN membentuk sesi dan logout membatalkannya', async () => {
-  const db = makeDb(); const auth = createTransitAuth({ db, schoolId: db.school, pepper: 'p'.repeat(40) })
+  const db = makeDb(); const auth = createTransitAuth({ db, schoolId: db.school, pepper: 'p'.repeat(40), adminProfileIds: [db.profile] })
   assert.equal((await auth.listTeachers())[0].activated, false)
   await assert.rejects(auth.issueActivation('wrong-token', db.access))
   db.tables.profiles[0].is_school_admin = false; db.tables.profiles[0].role = 'teacher'
@@ -74,7 +74,7 @@ test('pengaktifan memerlukan pentadbir EduTrack, PIN membentuk sesi dan logout m
 test('aliran HTTP menetapkan cookie selamat dan logout membatalkan sesi', async () => {
   const db = makeDb()
   const origin = 'https://transit.example.com'
-  const handler = createHandler({ db, schoolId: db.school, pepper: 'p'.repeat(40), origin })
+  const handler = createHandler({ db, schoolId: db.school, pepper: 'p'.repeat(40), origin, adminProfileIds: [db.profile] })
   const post = (route, body, extra = {}) => handler(new Request(`${origin}/api/transit?route=${route}`, { method: 'POST', headers: { origin, 'content-type': 'application/json', ...extra }, body: JSON.stringify(body) }))
   const issue = await post('issue-activation', { teacher_id: db.access }, { authorization: 'Bearer valid-edutrack-token' })
   const { code } = await issue.json()
@@ -91,6 +91,12 @@ test('aliran HTTP menetapkan cookie selamat dan logout membatalkan sesi', async 
   assert.equal(logout.status, 200)
   const ended = await handler(new Request(`${origin}/api/transit?route=session`, { headers: { cookie: cookie.split(';')[0] } }))
   assert.equal((await ended.json()).user, null)
+})
+
+test('penanda admin EduTrack sahaja tidak memberi hak pentadbir Transit', async () => {
+  const db = makeDb()
+  const auth = createTransitAuth({ db, schoolId: db.school, pepper: 'p'.repeat(40) })
+  await assert.rejects(auth.issueActivation('valid-edutrack-token', db.access))
 })
 
 test('permintaan rentas origin dan data tanpa sesi ditolak', async () => {

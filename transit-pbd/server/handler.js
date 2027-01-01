@@ -10,9 +10,9 @@ const getCookie = (request) => {
 }
 const setCookie = (token, age) => `${cookieName}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict${age == null ? '' : `; Max-Age=${age}`}`
 
-export function createHandler({ db, schoolId, pepper, origin }) {
+export function createHandler({ db, schoolId, pepper, origin, adminProfileIds = [] }) {
   if (!origin || new URL(origin).origin !== origin || !origin.startsWith('https://')) throw new Error('Transit origin must be an HTTPS origin')
-  const auth = createTransitAuth({ db, schoolId, pepper })
+  const auth = createTransitAuth({ db, schoolId, pepper, adminProfileIds })
   const data = createTransitData({ db, schoolId })
   return async (request) => {
     try {

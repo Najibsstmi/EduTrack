@@ -3,7 +3,7 @@ import { hashPin, hashToken, newSalt, newToken, verifyPin } from './crypto.js'
 const fail = () => { const error = new Error('Nama guru atau PIN tidak sah.'); error.status = 401; throw error }
 const checked = (result) => { if (result.error) throw new Error('Perkhidmatan tidak tersedia.'); return result.data }
 
-export function createTransitAuth({ db, schoolId, pepper, now = () => Date.now() }) {
+export function createTransitAuth({ db, schoolId, pepper, adminProfileIds = [], now = () => Date.now() }) {
   if (!db || !schoolId || typeof pepper !== 'string' || pepper.length < 32) throw new Error('Transit auth configuration missing')
 
   async function activeProfile(id) {
@@ -16,6 +16,7 @@ export function createTransitAuth({ db, schoolId, pepper, now = () => Date.now()
     if (typeof accessToken !== 'string' || !accessToken) fail()
     const auth = await db.auth.getUser(accessToken)
     if (auth.error || !auth.data?.user?.id) fail()
+    if (!adminProfileIds.includes(auth.data.user.id)) fail()
     const profile = checked(await db.from('profiles').select('id,school_id,is_active,approval_status,is_school_admin,role')
       .eq('id', auth.data.user.id).eq('school_id', schoolId).maybeSingle())
     if (!profile?.is_active || profile.approval_status !== 'approved' || !(profile.is_school_admin || ['admin', 'school_admin'].includes(profile.role))) fail()

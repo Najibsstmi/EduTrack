@@ -12,9 +12,10 @@ export default { async fetch(request) {
       const schoolId = process.env.TRANSIT_SCHOOL_ID
       const pepper = process.env.TRANSIT_PIN_PEPPER
       const origin = process.env.TRANSIT_PUBLIC_ORIGIN
-      if (!url || !key || !schoolId || !pepper || !origin) throw new Error('Configuration missing')
+      const adminProfileIds = (process.env.TRANSIT_ADMIN_PROFILE_IDS || '').split(',').map((id) => id.trim()).filter(Boolean)
+      if (!url || !key || !schoolId || !pepper || !origin || !adminProfileIds.length) throw new Error('Configuration missing')
       const db = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
-      handler = createHandler({ db, schoolId, pepper, origin })
+      handler = createHandler({ db, schoolId, pepper, origin, adminProfileIds })
     }
     return await handler(request)
   } catch {

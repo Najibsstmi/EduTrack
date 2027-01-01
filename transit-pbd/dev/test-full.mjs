@@ -31,7 +31,7 @@ try {
     insert into transit_content_standards(id,learning_area_id,code,title) values ('${ids.standard}','${ids.area}','1.1','SK Ujian');
   `)
   const origin = 'https://transit.example.test'
-  const handler = createHandler({ db: createTestAdapter(db, ids.admin), schoolId: ids.school, pepper: 'p'.repeat(40), origin })
+  const handler = createHandler({ db: createTestAdapter(db, ids.admin), schoolId: ids.school, pepper: 'p'.repeat(40), origin, adminProfileIds: [ids.admin] })
   async function send(route, method = 'GET', body, headers = {}) {
     return handler(new Request(`${origin}/api/transit?${route}`, { method, headers: { ...(body ? { 'content-type':'application/json', origin } : {}), ...headers }, ...(body ? { body: JSON.stringify(body) } : {}) }))
   }
