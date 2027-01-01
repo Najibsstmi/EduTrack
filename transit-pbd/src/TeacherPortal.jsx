@@ -89,6 +89,8 @@ export function TeacherPortal() {
 
 function Assessment({ user, onLogout, logoutBusy, parentError }) {
   const [options, setOptions] = useState(null)
+  const [loadingOptions, setLoadingOptions] = useState(true)
+  const [optionsAttempt, setOptionsAttempt] = useState(0)
   const [year, setYear] = useState('2027')
   const [assignmentId, setAssignmentId] = useState('')
   const [areaId, setAreaId] = useState('')
@@ -109,7 +111,7 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
   const currentArea = areas.find((item) => item.id === areaId)
   const currentStandard = standards.find((item) => item.id === standardId)
   const summary = useMemo(() => summarizeTransit(rows), [rows])
-  const editable = assessment?.status !== 'confirmed'
+  const editable = true
   const dirty = status === 'Perubahan belum disimpan' || status === 'Draf baharu belum disimpan'
   const mayDiscard = () => !dirty || window.confirm('Perubahan belum disimpan. Tinggalkan pentaksiran ini?')
 
@@ -122,12 +124,14 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
 
   useEffect(() => {
     const controller = new AbortController()
+    setLoadingOptions(true); setError('')
     setOptions(null); setAssignmentId(''); setAreaId(''); setStandardId(''); setRows([]); setAssessment(null)
     transitRequest(`/options?year=${encodeURIComponent(year)}`, { signal: controller.signal })
       .then((result) => { setOptions(result); setError('') })
       .catch((err) => { if (err.name !== 'AbortError') setError(err.message) })
+      .finally(() => { if (!controller.signal.aborted) setLoadingOptions(false) })
     return () => controller.abort()
-  }, [year])
+  }, [year, optionsAttempt])
 
   const load = useCallback(async (signal) => {
     if (!assignmentId || !standardId || !date) return
@@ -168,14 +172,15 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
     {(error || parentError) && <p className="error" role="alert">{error || parentError}</p>}
     <section className="panel"><div className="filters">
       <label>Sesi persekolahan<select disabled={busy} value={year} onChange={(e) => { if (mayDiscard()) setYear(e.target.value) }}>{Array.from({ length: 15 }, (_, index) => 2024 + index).map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-      <label>Kelas dan subjek<select value={assignmentId} disabled={busy} onChange={(e) => { if (mayDiscard()) { setAssignmentId(e.target.value); setAreaId(''); setStandardId('') } }}><option value="">Pilih kelas</option>{options?.assignments?.map((a) => <option key={a.id} value={a.id}>Tingkatan {a.form_level} · {a.class_name} · {a.subject_name}</option>)}</select></label>
+      <label>Kelas dan subjek<select value={assignmentId} disabled={busy || loadingOptions} onChange={(e) => { if (mayDiscard()) { setAssignmentId(e.target.value); setAreaId(''); setStandardId('') } }}><option value="">{loadingOptions ? 'Memuatkan kelas…' : 'Pilih kelas'}</option>{options?.assignments?.map((a) => <option key={a.id} value={a.id}>Tingkatan {a.form_level} · {a.class_name} · {a.subject_name}</option>)}</select></label>
       <label>Bidang pembelajaran<select value={areaId} disabled={busy || !assignmentId} onChange={(e) => { if (mayDiscard()) { setAreaId(e.target.value); setStandardId('') } }}><option value="">Pilih bidang</option>{areas.map((area) => <option key={area.id} value={area.id}>{area.code} {area.title}</option>)}</select></label>
       <label>Standard Kandungan<select value={standardId} disabled={busy || !areaId} onChange={(e) => { if (mayDiscard()) setStandardId(e.target.value) }}><option value="">Pilih standard</option>{standards.map((s) => <option key={s.id} value={s.id}>{s.code} {s.title}</option>)}</select></label>
       <label>Tarikh pentaksiran<input type="date" disabled={busy} value={date} onChange={(e) => { if (mayDiscard()) setDate(e.target.value) }} /></label>
-    </div>{options && !options.assignments?.length && <p className="empty">Tiada tugasan kelas untuk sesi ini.</p>}{assignmentId && !areas.length && <p className="empty">Kurikulum yang disahkan belum tersedia untuk kelas ini.</p>}</section>
+    </div>{loadingOptions && <p role="status">Sedang memuatkan kelas…</p>}{!loadingOptions && !options && <button className="secondary" type="button" onClick={() => setOptionsAttempt((n) => n + 1)}>Cuba muatkan semula kelas</button>}{options && !options.assignments?.length && <p className="empty">Tiada tugasan kelas untuk sesi ini.</p>}{assignmentId && !areas.length && <p className="empty">Kurikulum yang disahkan belum tersedia untuk kelas ini.</p>}</section>
     {busy && <p role="status">Sedang memproses…</p>}
     {assessment && <section className="panel"><div className="panel-heading"><div><h2>Senarai murid · {rows.length} orang</h2><p aria-live="polite">{status}</p><p className="print-details">Sekolah Seni Malaysia Johor · {year} · {assignment?.class_name} · {assignment?.subject_name} · {user.display_name}<br />{currentArea?.title} · {currentStandard?.code} {currentStandard?.title} · {date}</p></div></div>
-      {!rows.length ? <p className="empty">Tiada murid aktif untuk tugasan ini.</p> : <><div className="table-wrap"><table><thead><tr><th>Bil</th><th>Nama murid</th>{[1,2,3,4,5,6].map((tp) => <th key={tp}>TP{tp}</th>)}<th>Belum ditaksir</th><th>Catatan</th></tr></thead><tbody>{rows.map((row, index) => <tr key={row.student_enrollment_id}><td>{index + 1}</td><th scope="row"><label><input type="checkbox" disabled={!editable} checked={selected.includes(row.student_enrollment_id)} onChange={(e) => setSelected(e.target.checked ? [...selected, row.student_enrollment_id] : selected.filter((id) => id !== row.student_enrollment_id))} /> {row.full_name || row.student_name}</label></th>{[1,2,3,4,5,6,null].map((tp) => <td key={tp ?? 'unset'}><input type="radio" name={`tp-${row.student_enrollment_id}`} aria-label={`${row.full_name || row.student_name}: ${tp ? `TP${tp}` : 'Belum ditaksir'}`} checked={row.tp === tp} disabled={!editable || busy} onChange={() => updateRows(applyBulkTp(rows, [row.student_enrollment_id], tp))} /></td>)}<td><input className="evidence" type="text" maxLength={2000} aria-label={`Catatan ${row.full_name || row.student_name}`} disabled={!editable || busy} value={row.evidence_note || ''} onChange={(e) => updateRows(rows.map((r) => r.student_enrollment_id === row.student_enrollment_id ? { ...r, evidence_note: e.target.value } : r))} /></td></tr>)}</tbody></table></div>
+      {rows.length > 0 && editable && <p><label><input type="checkbox" checked={selected.length === rows.length} disabled={busy} onChange={(e) => setSelected(e.target.checked ? rows.map((row) => row.student_enrollment_id) : [])} /> Pilih semua murid</label></p>}
+      {!rows.length ? <p className="empty">Tiada murid aktif untuk tugasan ini.</p> : <><div className="table-wrap assessment-table"><table><thead><tr><th>Bil</th><th>Nama murid</th>{[1,2,3,4,5,6].map((tp) => <th key={tp}>TP{tp}</th>)}<th>Belum ditaksir</th><th>Catatan</th></tr></thead><tbody>{rows.map((row, index) => <tr key={row.student_enrollment_id}><td>{index + 1}</td><th scope="row"><label><input type="checkbox" disabled={!editable} checked={selected.includes(row.student_enrollment_id)} onChange={(e) => setSelected(e.target.checked ? [...selected, row.student_enrollment_id] : selected.filter((id) => id !== row.student_enrollment_id))} /> {row.full_name || row.student_name}</label></th>{[1,2,3,4,5,6,null].map((tp) => <td key={tp ?? 'unset'}><input type="radio" name={`tp-${row.student_enrollment_id}`} aria-label={`${row.full_name || row.student_name}: ${tp ? `TP${tp}` : 'Belum ditaksir'}`} checked={row.tp === tp} disabled={!editable || busy} onChange={() => updateRows(applyBulkTp(rows, [row.student_enrollment_id], tp))} /></td>)}<td><input className="evidence" type="text" maxLength={2000} aria-label={`Catatan ${row.full_name || row.student_name}`} disabled={!editable || busy} value={row.evidence_note || ''} onChange={(e) => updateRows(rows.map((r) => r.student_enrollment_id === row.student_enrollment_id ? { ...r, evidence_note: e.target.value } : r))} /></td></tr>)}</tbody></table></div>
       <div className="actions"><button className="secondary" onClick={exportCsv}>Eksport CSV</button><button className="secondary" onClick={() => window.print()}>Cetak / PDF</button></div>
       {editable && <div className="actions"><button className="secondary" disabled={busy} onClick={() => updateRows(applyBulkTp(rows, rows.map((r) => r.student_enrollment_id), 3))}>Tetapkan Semua TP3</button><select aria-label="TP pengisian pukal" value={bulk} onChange={(e) => setBulk(e.target.value)}>{[1,2,3,4,5,6].map((tp) => <option value={tp} key={tp}>TP{tp}</option>)}<option value="null">Belum ditaksir</option></select><button className="secondary" disabled={busy || !selected.length} onClick={() => updateRows(applyBulkTp(rows, selected, bulk === 'null' ? null : Number(bulk)))}>Pengisian Pukal ({selected.length})</button><button className="secondary" disabled={busy} onClick={() => save(false)}>Simpan Draf</button><button className="button" disabled={busy} onClick={() => setConfirming(true)}>Sahkan Pentaksiran</button></div>}
       {confirming && <div className="notice" role="dialog" aria-label="Ringkasan pengesahan"><strong>Semak sebelum pengesahan</strong><p>{[1,2,3,4,5,6].map((n) => `TP${n}: ${summary[n]}`).join(' · ')} · Belum ditaksir: {summary.belum}</p><div className="actions"><button className="secondary" onClick={() => setConfirming(false)}>Batal</button><button className="button" disabled={busy} onClick={() => save(true)}>Sahkan</button></div></div>}</>}

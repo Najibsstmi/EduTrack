@@ -17,6 +17,7 @@ try {
   for (const file of ['20261231000100_transit_pbd_foundation.sql','20261231000200_transit_pbd_save_draft.sql','20261231000300_transit_pbd_submit.sql','20261231000400_transit_teacher_access.sql','20261231000500_transit_activation.sql','20261231000600_transit_import_curriculum.sql','20261231000700_transit_curriculum_review.sql','20261231000800_transit_analysis.sql']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'))
   }
+  await db.exec(await readFile(new URL('../../supabase/migrations/20270102000100_transit_edit_confirmed.sql', import.meta.url), 'utf8'))
   await db.exec(`
     insert into schools(id,school_name) values ('${ids.school}', 'Sekolah Ujian');
     insert into profiles (id,school_id,full_name,is_school_admin,role) values ('${ids.admin}','${ids.school}','Admin Ujian',true,'admin'),('${ids.teacher}','${ids.school}','Guru Ujian',false,'teacher');
@@ -52,7 +53,14 @@ try {
   assert.equal((await send('route=assessment', 'POST', payload, { cookie })).status, 409)
   const reloaded = await send(query, 'GET', null, { cookie }); assert.equal((await reloaded.json()).results[0].tp, 3)
   const confirmed = await send('route=assessment', 'POST', { ...payload, expected_version:version,confirm:true }, { cookie }); assert.equal(confirmed.status, 200)
-  assert.equal((await confirmed.json()).assessment.status, 'confirmed')
+  const confirmedRecord = (await confirmed.json()).assessment; assert.equal(confirmedRecord.status, 'confirmed')
+  const changed = await send('route=assessment', 'POST', { ...payload, expected_version:confirmedRecord.version, confirm:true, results:payload.results.map((r) => ({ ...r, tp:4 })) }, { cookie })
+  assert.equal(changed.status, 200)
+  assert.equal((await changed.json()).assessment.status, 'confirmed')
+  assert.equal((await (await send(query, 'GET', null, { cookie })).json()).results[0].tp, 4)
+  assert.equal((await send('route=assessment', 'POST', { ...payload, expected_version:confirmedRecord.version, confirm:true }, { cookie })).status, 409)
+  const history = await db.query('select before_data,after_data from transit_assessment_history where assessment_id=$1 order by created_at desc limit 1', [confirmedRecord.id])
+  assert.equal(history.rows[0].before_data[0].tp, 3); assert.equal(history.rows[0].after_data[0].tp, 4)
   const out = await send('route=logout', 'POST', {}, { cookie }); assert.equal(out.status, 200)
   assert.equal((await send('route=options&year=2027', 'GET', null, { cookie })).status, 401)
   console.log('Lulus aliran setempat: aktivasi, login, kelas, murid, draf, konflik, pengesahan dan logout.')

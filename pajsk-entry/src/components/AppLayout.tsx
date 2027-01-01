@@ -11,6 +11,7 @@ import {
 import { useState, type ReactNode } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useSession } from '../session/useSession'
+import { InstallApp } from './InstallApp'
 
 const navItems = [
   { to: '/', label: 'Utama', icon: Home },
@@ -66,6 +67,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             className="rounded-xl border border-slate-300 p-2 text-slate-700 md:hidden"
             onClick={() => setMobileMenuOpen((value) => !value)}
             aria-label={mobileMenuOpen ? 'Tutup menu' : 'Buka menu'}
+            aria-expanded={mobileMenuOpen}
           >
             {mobileMenuOpen ? <X /> : <Menu />}
           </button>
@@ -90,6 +92,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                 </NavLink>
               ))}
             </nav>
+            <div className="mt-3"><InstallApp /></div>
             <button
               type="button"
               className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
@@ -102,7 +105,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         )}
       </header>
 
-      <div className="mx-auto flex max-w-7xl gap-6 px-4 pb-24 pt-5 sm:px-6 md:pb-8">
+      <div className="app-content mx-auto flex max-w-7xl gap-6 px-4 pb-24 pt-5 sm:px-6 md:pb-8">
         <aside className="hidden w-56 shrink-0 md:block">
           <nav className="sticky top-20 space-y-1">
             {items.map((item) => (
@@ -116,7 +119,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <main className="min-w-0 flex-1">{children}</main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 grid border-t border-slate-200 bg-white px-2 py-1.5 md:hidden" style={{ gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))` }}>
+      <nav aria-label="Navigasi utama" className="mobile-navigation fixed inset-x-0 bottom-0 z-40 grid border-t border-slate-200 bg-white px-2 pt-1.5 md:hidden" style={{ gridTemplateColumns: `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))` }}>
         {items.slice(0, 4).map((item) => (
           <NavLink
             key={item.to}

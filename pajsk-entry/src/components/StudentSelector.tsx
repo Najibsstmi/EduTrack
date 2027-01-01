@@ -147,7 +147,7 @@ export function StudentSelector({
           <UserRoundCheck className="h-5 w-5" />
           {Object.keys(selected).length} murid dipilih
         </div>
-        <button type="button" className="text-sm font-bold text-brand-800 hover:underline" onClick={toggleAllVisible} disabled={loading || students.length === 0}>
+        <button type="button" className="min-h-11 text-sm font-bold text-brand-800 hover:underline" onClick={toggleAllVisible} disabled={loading || students.length === 0}>
           {allVisibleSelected ? 'Nyahpilih semua' : `Pilih semua murid (${students.length})`}
         </button>
       </div>
@@ -158,7 +158,7 @@ export function StudentSelector({
             <button
               key={student.student_profile_id}
               type="button"
-              className="chip max-w-full text-left hover:bg-red-50 hover:text-red-700"
+              className="chip min-h-11 max-w-full text-left hover:bg-red-50 hover:text-red-700"
               onClick={() => {
                 const next = { ...selected }
                 delete next[student.student_profile_id]

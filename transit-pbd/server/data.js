@@ -68,11 +68,13 @@ export function createTransitData({ db, schoolId }) {
   }
 
   async function getOptions(user, year) {
-    const assignments = await getAssignments(user, year)
+    const [assignments, versionsResult] = await Promise.all([
+      getAssignments(user, year),
+      db.from('transit_curriculum_versions').select('id,subject_id,form_level').eq('school_id', schoolId).eq('status', 'verified'),
+    ])
     if (!assignments.length) return { assignments, areas: [], standards: [] }
     const subjectIds = [...new Set(assignments.map((a) => a.subject_id))]
-    const versions = checked(await db.from('transit_curriculum_versions').select('id,subject_id,form_level')
-      .eq('school_id', schoolId).eq('status', 'verified').in('subject_id', subjectIds)) || []
+    const versions = (checked(versionsResult) || []).filter((v) => subjectIds.includes(v.subject_id))
     if (!versions.length) return { assignments, areas: [], standards: [] }
     const versionMap = new Map(versions.map((v) => [v.id, v]))
     const rawAreas = checked(await db.from('transit_learning_areas').select('id,curriculum_version_id,code,title,sort_order')
@@ -84,31 +86,47 @@ export function createTransitData({ db, schoolId }) {
 
   async function scope(user, assignmentId, standardId) {
     if (!validUuid(assignmentId) || !validUuid(standardId)) fail()
-    const assignment = checked(await db.from('teacher_assignments').select('id,academic_year').eq('id', assignmentId).eq('school_id', schoolId).eq('teacher_id', user.id).eq('is_active', true).maybeSingle())
-    if (!assignment) fail()
-    const options = await getOptions(user, assignment.academic_year)
-    const a = options.assignments.find((r) => r.id === assignmentId)
-    const standard = options.standards.find((r) => r.id === standardId)
-    const area = options.areas.find((r) => r.id === standard?.learning_area_id && r.subject_id === a?.subject_id && r.form_level === a?.form_level)
-    if (!a || !area || !standard) fail()
-    return { assignment: a, area, standard }
+    const [assignmentResult, standardResult] = await Promise.all([
+      db.from('teacher_assignments').select('id,class_id,subject_id,academic_year').eq('id', assignmentId).eq('school_id', schoolId).eq('teacher_id', user.id).eq('is_active', true).maybeSingle(),
+      db.from('transit_content_standards').select('id,learning_area_id,code,title,sort_order').eq('id', standardId).maybeSingle(),
+    ])
+    const assignment = checked(assignmentResult); const standard = checked(standardResult)
+    if (!assignment || !standard) fail()
+    const [classResult, subjectResult, areaResult] = await Promise.all([
+      db.from('classes').select('id,tingkatan,class_name').eq('id', assignment.class_id).eq('school_id', schoolId).eq('academic_year', assignment.academic_year).eq('is_active', true).maybeSingle(),
+      db.from('subjects').select('id,subject_name,subject_type').eq('id', assignment.subject_id).eq('school_id', schoolId).eq('is_active', true).maybeSingle(),
+      db.from('transit_learning_areas').select('id,curriculum_version_id,code,title,sort_order').eq('id', standard.learning_area_id).maybeSingle(),
+    ])
+    const c = checked(classResult); const s = checked(subjectResult); const area = checked(areaResult)
+    if (!c || !s || !area || String(s.subject_name || '').trim().toUpperCase() !== 'SAINS' || !formLevel(c.tingkatan)) fail()
+    const version = checked(await db.from('transit_curriculum_versions').select('id').eq('id', area.curriculum_version_id).eq('school_id', schoolId).eq('subject_id', assignment.subject_id).eq('form_level', formLevel(c.tingkatan)).eq('status', 'verified').maybeSingle())
+    if (!version) fail()
+    return { assignment: { ...assignment, form_level: formLevel(c.tingkatan), class_name: c.class_name, subject_name: s.subject_name, subject_type: s.subject_type }, area, standard }
   }
 
   async function getAssessment(user, assignmentId, standardId, date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('Tarikh tidak sah.')
     const { assignment: a } = await scope(user, assignmentId, standardId)
-    let enrollments = checked(await db.from('student_enrollments').select('id,student_profile_id').eq('school_id', schoolId).eq('academic_year', a.academic_year).eq('class_id', a.class_id).eq('is_active', true)) || []
+    const [enrollmentsResult, assessmentResult] = await Promise.all([
+      db.from('student_enrollments').select('id,student_profile_id').eq('school_id', schoolId).eq('academic_year', a.academic_year).eq('class_id', a.class_id).eq('is_active', true),
+      db.from('transit_assessments').select('id,status,version,confirmed_at').eq('school_id', schoolId).eq('academic_year', a.academic_year).eq('class_id', a.class_id).eq('subject_id', a.subject_id).eq('content_standard_id', standardId).eq('assessment_date', date).maybeSingle(),
+    ])
+    let enrollments = checked(enrollmentsResult) || []
+    const assessment = checked(assessmentResult)
     if (String(a.subject_name || '').trim().toLowerCase() !== 'sains' && String(a.subject_type || '').trim().toLowerCase() === 'selective' && enrollments.length) {
       const active = checked(await db.from('student_subject_enrollments').select('student_enrollment_id').eq('school_id', schoolId).eq('academic_year', a.academic_year).eq('subject_id', a.subject_id).eq('is_active', true).in('student_enrollment_id', enrollments.map((e) => e.id))) || []
       const ids = new Set(active.map((e) => e.student_enrollment_id)); enrollments = enrollments.filter((e) => ids.has(e.id))
     }
-    const profiles = enrollments.length ? checked(await db.from('student_profiles').select('id,full_name').eq('school_id', schoolId).in('id', enrollments.map((e) => e.student_profile_id))) || [] : []
+    const [profilesResult, resultsResult] = await Promise.all([
+      enrollments.length ? db.from('student_profiles').select('id,full_name').eq('school_id', schoolId).in('id', enrollments.map((e) => e.student_profile_id)) : Promise.resolve({ data: [] }),
+      assessment ? db.from('transit_assessment_results').select('student_enrollment_id,student_profile_id,tp,evidence_note').eq('school_id', schoolId).eq('assessment_id', assessment.id) : Promise.resolve({ data: [] }),
+    ])
+    const profiles = checked(profilesResult) || []
     const names = new Map(profiles.map((p) => [p.id, p.full_name]))
     if (enrollments.some((e) => !names.has(e.student_profile_id))) throw new Error('Data murid tidak lengkap. Hubungi pentadbir.')
     const students = enrollments.map((e) => ({ student_enrollment_id: e.id, student_profile_id: e.student_profile_id, full_name: names.get(e.student_profile_id) })).sort((x, y) => x.full_name.localeCompare(y.full_name, 'ms', { sensitivity: 'base' }))
-    const assessment = checked(await db.from('transit_assessments').select('id,status,version,confirmed_at').eq('school_id', schoolId).eq('academic_year', a.academic_year).eq('class_id', a.class_id).eq('subject_id', a.subject_id).eq('content_standard_id', standardId).eq('assessment_date', date).maybeSingle())
     const activeIds = new Set(students.map((s) => s.student_enrollment_id))
-    const resultRows = assessment ? checked(await db.from('transit_assessment_results').select('student_enrollment_id,student_profile_id,tp,evidence_note').eq('school_id', schoolId).eq('assessment_id', assessment.id)) || [] : []
+    const resultRows = checked(resultsResult) || []
     return { students, assessment, results: resultRows.filter((r) => activeIds.has(r.student_enrollment_id)) }
   }
 

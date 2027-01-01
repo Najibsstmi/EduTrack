@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import { registerSW } from 'virtual:pwa-register'
 import App from './App'
+import { InstallProvider } from './components/InstallApp'
 import { SessionProvider } from './session/SessionProvider'
 import './index.css'
 
@@ -32,7 +33,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <SessionProvider>
-        <App />
+        <InstallProvider><App /></InstallProvider>
       </SessionProvider>
     </BrowserRouter>
   </StrictMode>

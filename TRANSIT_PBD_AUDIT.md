@@ -89,3 +89,9 @@ Had: service role digunakan; grants/RLS, pengasingan sekolah dan schema producti
 - Kawalan pelayar ditolak oleh semakan kelulusan automatik kerana had penggunaan; tiada tindakan pelayar dijalankan. Pengguna diminta melakukan satu langkah manual untuk menggantikan `TRANSIT_PIN_PEPPER` melalui tetapan rahsia Vercel dan meminta panduan. Nilai rahsia tidak dipaparkan dalam chat.
 - UI guru disediakan untuk menyembunyikan pautan pengaktifan apabila semua guru sudah mempunyai PIN aktif. Build lulus; perubahan UI ini masih belum diterbitkan pada checkpoint ini.
 - Seterusnya: tunggu pengguna mengesahkan tetapan pepper disimpan; laksanakan SQL hash yang sepadan melalui CLI, terbitkan binaan terkini, semak empat login tanpa memaparkan PIN/cookie/nama murid, dan rekod keputusan. Pengaktifan kurikulum masih belum selesai.
+
+## Kemaskini penggunaan sebenar
+
+- Pengguna mengesahkan tetapan pepper telah disimpan. Empat hash PIN dimasukkan dan deployment `dpl_By3YqEC9fxrPgP41hu6mNMXo8dd5` diterbitkan pada domain sebenar. Ujian awal 401 berpunca daripada skrip ujian yang tidak menghantar medan `remember`; ujian diperbetulkan mengesahkan keempat-empat login berjaya (HTTP 200).
+- Kurikulum Sains Tingkatan 5 yang diluluskan pengguna diaktifkan melalui CLI bagi pihak pentadbir sekolah menggunakan `transit-pbd/scripts/activate-approved-form5.sql`. Semakan sebenar menunjukkan 9 bidang dan 27 standard. Akaun Najib dapat membuka borang dengan 20 murid; tiada markah sebenar ditulis semasa ujian.
+- Tugasan kelas 2027 hanya tersedia untuk Tingkatan 5 yang telah disediakan; akaun Nur Jannah belum mempunyai kelas 2027. Risiko polisi EduTrack yang didokumenkan di atas masih wujud dan polisi production tidak diubah.

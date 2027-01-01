@@ -2,6 +2,7 @@ import { BookOpenCheck, KeyRound, LoaderCircle, ShieldCheck } from 'lucide-react
 import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useSession } from '../session/useSession'
+import { InstallApp } from '../components/InstallApp'
 
 export function AccessPage() {
   const { data, loading, error, login } = useSession()
@@ -78,7 +79,6 @@ export function AccessPage() {
                 onChange={(event) => setCode(event.target.value.toUpperCase())}
                 placeholder="JEA1091"
                 autoComplete="one-time-code"
-                autoFocus
                 required
               />
             </div>
@@ -90,6 +90,8 @@ export function AccessPage() {
               Teruskan
             </button>
           </form>
+
+          <div className="mt-4"><InstallApp /></div>
 
           <p className="mt-7 text-center text-xs leading-5 text-slate-500">
             Pentadbir kali pertama?{' '}
