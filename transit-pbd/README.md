@@ -1,6 +1,6 @@
 # Transit PBD
 
-Aplikasi Vite berasingan untuk `transitpbd.cikgustem.com`. Kod UI dan API pengaktifan, login PIN, kelas Sains dan pentaksiran disediakan. Aliran dan ujian keselamatan dijalankan terhadap Supabase/PostgREST setempat dengan data rekaan dan schema minimum; schema serta integrasi production belum disahkan.
+Aplikasi Vite berasingan untuk `transitpbd.cikgustem.com`. Sambungan production kini memuatkan empat guru sebenar; halaman pentadbir tersedia di `/admin.html`. Login pentadbir, pengaktifan PIN dan kelulusan kurikulum diperlukan sebelum penggunaan pentaksiran. Aliran dan ujian keselamatan dijalankan terhadap Supabase/PostgREST setempat dengan data rekaan; aliran pentaksiran production penuh masih belum disahkan.
 
 Audit baca sahaja menemui polisi EduTrack sedia ada yang terlalu terbuka untuk profil murid dan kebenaran perubahan peranan pengguna. Pengguna tidak membenarkan perubahan polisi production tetapi kemudian meminta sambungan sebenar diteruskan. Risiko EduTrack masih belum dibaiki; pentadbiran Transit turut dikunci kepada allowlist ID akaun Auth dalam `TRANSIT_ADMIN_PROFILE_IDS`. Perincian dan batasan ada dalam `TRANSIT_PBD_AUDIT.md`.
 
