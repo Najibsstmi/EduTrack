@@ -130,6 +130,74 @@ export function createTransitData({ db, schoolId }) {
     return { students, assessment, results: resultRows.filter((r) => activeIds.has(r.student_enrollment_id)) }
   }
 
+  // Supabase may cap each response; fetch every page so highest TP is complete.
+  async function allPages(makeQuery) {
+    const rows = []
+    for (let from = 0; ; from += 500) {
+      const page = checked(await makeQuery().range(from, from + 499)) || []
+      rows.push(...page)
+      if (page.length < 500) return rows
+    }
+  }
+
+  async function history(user, year) {
+    const options = await getOptions(user, year)
+    if (!options.assignments.length) return { rows: [] }
+    const ids = [...new Set(options.assignments.map(a => a.class_id))]
+    const records = await allPages(() => db.from('transit_assessments').select('id,class_id,subject_id,content_standard_id,assessment_date,status,updated_at')
+      .eq('school_id', schoolId).eq('academic_year', year).in('class_id', ids).order('id'))
+    const rows = records.flatMap(record => {
+      const assignment = options.assignments.find(a => a.class_id === record.class_id && a.subject_id === record.subject_id)
+      const standard = options.standards.find(s => s.id === record.content_standard_id)
+      const area = options.areas.find(a => a.id === standard?.learning_area_id && a.subject_id === assignment?.subject_id && a.form_level === assignment?.form_level)
+      if (!assignment || !standard || !area) return []
+      const date = record.assessment_date instanceof Date ? record.assessment_date.toISOString().slice(0, 10) : record.assessment_date
+      return [{ id: record.id, assignment_id: assignment.id, class_name: assignment.class_name, form_level: assignment.form_level, area_id: area.id, area_title: area.title, standard_id: standard.id, standard_code: standard.code, standard_title: standard.title, date, status: record.status, updated_at: record.updated_at }]
+    })
+    const results = rows.length ? await allPages(() => db.from('transit_assessment_results').select('id,assessment_id,tp').eq('school_id', schoolId).in('assessment_id', rows.map(row => row.id)).order('id')) : []
+    const counts = new Map(rows.map(row => [row.id, { tp1:0, tp2:0, tp3:0, tp4:0, tp5:0, tp6:0, belum:0, total:0 }]))
+    for (const result of results) {
+      const count = counts.get(result.assessment_id)
+      if (!count) continue
+      const key = Number.isInteger(result.tp) && result.tp >= 1 && result.tp <= 6 ? `tp${result.tp}` : 'belum'
+      count[key]++; count.total++
+    }
+    for (const row of rows) Object.assign(row, counts.get(row.id))
+    rows.sort((a,b) => b.date.localeCompare(a.date) || new Date(b.updated_at) - new Date(a.updated_at))
+    return { rows }
+  }
+
+  async function areaReport(user, year, assignmentId, areaId) {
+    if (!validUuid(assignmentId) || !validUuid(areaId)) fail()
+    const options = await getOptions(user, year)
+    const assignment = options.assignments.find(a => a.id === assignmentId)
+    const area = options.areas.find(a => a.id === areaId && a.subject_id === assignment?.subject_id && a.form_level === assignment?.form_level)
+    if (!assignment || !area) fail()
+    const standards = options.standards.filter(s => s.learning_area_id === area.id)
+    const [enrollmentRows, assessments] = await Promise.all([
+      allPages(() => db.from('student_enrollments').select('id,student_profile_id').eq('school_id', schoolId).eq('academic_year', year).eq('class_id', assignment.class_id).eq('is_active', true).order('id')),
+      allPages(() => db.from('transit_assessments').select('id,content_standard_id').eq('school_id', schoolId).eq('academic_year', year).eq('class_id', assignment.class_id).eq('subject_id', assignment.subject_id).eq('learning_area_id', area.id).eq('status', 'confirmed').order('id')),
+    ])
+    const [profilesResult, results] = await Promise.all([
+      enrollmentRows.length ? db.from('student_profiles').select('id,full_name').eq('school_id', schoolId).in('id', enrollmentRows.map(e => e.student_profile_id)) : Promise.resolve({ data: [] }),
+      assessments.length ? allPages(() => db.from('transit_assessment_results').select('id,assessment_id,student_enrollment_id,student_profile_id,tp').eq('school_id', schoolId).in('assessment_id', assessments.map(a => a.id)).order('id')) : Promise.resolve([]),
+    ])
+    const names = new Map((checked(profilesResult) || []).map(p => [p.id,p.full_name]))
+    if (enrollmentRows.some(e => !names.has(e.student_profile_id))) throw new Error('Data murid tidak lengkap.')
+    const assessmentStandards = new Map(assessments.map(a => [a.id,a.content_standard_id]))
+    const enrolled = new Map(enrollmentRows.map(e => [e.id,e]))
+    const values = new Map()
+    for (const result of results) {
+      const enrollment = enrolled.get(result.student_enrollment_id)
+      const standardId = assessmentStandards.get(result.assessment_id)
+      if (!enrollment || enrollment.student_profile_id !== result.student_profile_id || !standards.some(s => s.id === standardId) || !Number.isInteger(result.tp)) continue
+      const key = `${enrollment.id}:${standardId}`
+      values.set(key, Math.max(values.get(key) || 0, result.tp))
+    }
+    const students = enrollmentRows.map(e => ({ id:e.id, name:names.get(e.student_profile_id), tp:Object.fromEntries(standards.map(s => [s.id,values.get(`${e.id}:${s.id}`) || null])) })).sort((a,b) => a.name.localeCompare(b.name,'ms',{sensitivity:'base'}))
+    return { standards, students }
+  }
+
   async function save(user, body) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !Number.isInteger(body.expected_version) || !Array.isArray(body.results) || typeof body.confirm !== 'boolean') throw new Error('Butiran pentaksiran tidak sah.')
     await scope(user, body.assignment_id, body.standard_id)
@@ -141,6 +209,6 @@ export function createTransitData({ db, schoolId }) {
     }
     return { assessment: response.data }
   }
-  return { getOptions, getAssessment, save, listScienceSubjects, importScience, listDrafts, verifyDraft, analysis }
+  return { getOptions, getAssessment, save, listScienceSubjects, importScience, listDrafts, verifyDraft, analysis, history, areaReport }
 }
 

@@ -104,7 +104,7 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [showAnalysis, setShowAnalysis] = useState(false)
+  const [page, setPage] = useState('assessment')
   const assignment = options?.assignments?.find((a) => a.id === assignmentId)
   const areas = useMemo(() => options?.areas?.filter((area) => area.subject_id === assignment?.subject_id && String(area.form_level) === String(assignment?.form_level)) || [], [options, assignment])
   const standards = useMemo(() => options?.standards?.filter((item) => item.learning_area_id === areaId) || [], [options, areaId])
@@ -167,8 +167,14 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
 
-  if (showAnalysis) return <AnalysisPanel year={year} onBack={() => setShowAnalysis(false)} />
-  return <main><div className="teacher-heading"><div><div className="eyebrow">TRANSIT PBD · SESI {year}</div><h1>Pentaksiran murid</h1><p className="lead">{user.display_name} {user.subject_name ? `· ${user.subject_name}` : ''}</p></div><button className="secondary" onClick={() => { if (mayDiscard()) onLogout() }} disabled={logoutBusy || busy}>Log keluar</button></div>
+  const navigate = (next) => { if (next === page || mayDiscard()) setPage(next) }
+  function openHistory(record) {
+    setAssignmentId(record.assignment_id); setAreaId(record.area_id); setStandardId(record.standard_id); setDate(record.date)
+    setPage('assessment')
+  }
+  const nav = <BottomNav page={page} onNavigate={navigate} />
+  if (page !== 'assessment') return <>{page === 'analysis' ? <AnalysisPanel year={year} onBack={() => navigate('assessment')} /> : page === 'history' ? <HistoryPanel year={year} onOpen={openHistory} onBack={() => navigate('assessment')} /> : <AreaReportPanel year={year} options={options} loadingOptions={loadingOptions} onBack={() => navigate('assessment')} />}{nav}</>
+  return <><main><div className="teacher-heading"><div><div className="eyebrow">TRANSIT PBD · SESI {year}</div><h1>Pentaksiran murid</h1><p className="lead">{user.display_name} {user.subject_name ? `· ${user.subject_name}` : ''}</p></div><button className="secondary" onClick={() => { if (mayDiscard()) onLogout() }} disabled={logoutBusy || busy}>Log keluar</button></div>
     {(error || parentError) && <p className="error" role="alert">{error || parentError}</p>}
     <section className="panel"><div className="filters">
       <label>Sesi persekolahan<select disabled={busy} value={year} onChange={(e) => { if (mayDiscard()) setYear(e.target.value) }}>{Array.from({ length: 15 }, (_, index) => 2024 + index).map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
@@ -185,8 +191,52 @@ function Assessment({ user, onLogout, logoutBusy, parentError }) {
       {editable && <div className="actions"><button className="secondary" disabled={busy} onClick={() => updateRows(applyBulkTp(rows, rows.map((r) => r.student_enrollment_id), 3))}>Tetapkan Semua TP3</button><select aria-label="TP pengisian pukal" value={bulk} onChange={(e) => setBulk(e.target.value)}>{[1,2,3,4,5,6].map((tp) => <option value={tp} key={tp}>TP{tp}</option>)}<option value="null">Belum ditaksir</option></select><button className="secondary" disabled={busy || !selected.length} onClick={() => updateRows(applyBulkTp(rows, selected, bulk === 'null' ? null : Number(bulk)))}>Pengisian Pukal ({selected.length})</button><button className="secondary" disabled={busy} onClick={() => save(false)}>Simpan Draf</button><button className="button" disabled={busy} onClick={() => setConfirming(true)}>Sahkan Pentaksiran</button></div>}
       {confirming && <div className="notice" role="dialog" aria-label="Ringkasan pengesahan"><strong>Semak sebelum pengesahan</strong><p>{[1,2,3,4,5,6].map((n) => `TP${n}: ${summary[n]}`).join(' · ')} · Belum ditaksir: {summary.belum}</p><div className="actions"><button className="secondary" onClick={() => setConfirming(false)}>Batal</button><button className="button" disabled={busy} onClick={() => save(true)}>Sahkan</button></div></div>}</>}
     </section>}
-    <div className="actions"><button className="secondary" onClick={() => { if (mayDiscard()) setShowAnalysis(true) }}>Lihat Analisis Sains</button></div>
+  </main>{nav}</>
+}
+
+function BottomNav({ page, onNavigate }) {
+  const items = [['assessment','✎','Pentaksiran'],['area','▤','Rekod Bidang'],['analysis','▥','Analisis'],['history','◷','Sejarah']]
+  return <nav className="bottom-nav" aria-label="Menu Transit PBD">{items.map(([id, icon, label]) => <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => onNavigate(id)}><span aria-hidden="true">{icon}</span><small>{label}</small></button>)}</nav>
+}
+
+function HistoryPanel({ year, onOpen, onBack }) {
+  const [rows, setRows] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    transitRequest(`/history?year=${encodeURIComponent(year)}`, { signal: controller.signal }).then(result => setRows(result.rows || []))
+      .catch(err => { if (err.name !== 'AbortError') setError(err.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [year])
+  return <main><div className="teacher-heading"><div><div className="eyebrow">SAINS · SESI {year}</div><h1>Sejarah pentaksiran</h1><p className="lead">Rekod disimpan untuk kelas yang ditugaskan kepada cikgu.</p></div><button className="secondary" onClick={onBack}>Kembali</button></div>
+    {loading && <p role="status">Memuatkan rekod…</p>}{error && <p role="alert" className="error">{error}</p>}
+    {!loading && !error && <section className="panel">{!rows.length ? <p className="empty">Belum ada rekod untuk sesi ini.</p> : <div className="history-list">{rows.map(row => <article key={row.id} className="history-card"><div><strong>Tingkatan {row.form_level} · {row.class_name}</strong><p>{row.area_title} · {row.standard_code} {row.standard_title}</p><small>{row.date} · {row.status === 'confirmed' ? 'Disahkan' : 'Draf'} · {row.total} murid</small><p>{[1,2,3,4,5,6].map(n => `TP${n}: ${row[`tp${n}`]}`).join(' · ')} · Belum: {row.belum}</p></div><button className="secondary" onClick={() => onOpen(row)}>Buka rekod</button></article>)}</div>}</section>}
   </main>
+}
+
+function AreaReportPanel({ year, options, loadingOptions, onBack }) {
+  const [assignmentId, setAssignmentId] = useState('')
+  const [areaId, setAreaId] = useState('')
+  const [report, setReport] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const assignment = options?.assignments?.find(a => a.id === assignmentId)
+  const areas = (options?.areas || []).filter(a => a.subject_id === assignment?.subject_id && a.form_level === assignment?.form_level)
+  useEffect(() => {
+    setReport(null); setError('')
+    if (!assignmentId || !areaId) { setLoading(false); return }
+    const controller = new AbortController(); setLoading(true)
+    const params = new URLSearchParams({ year, assignment_id: assignmentId, area_id: areaId })
+    transitRequest(`/area-report?${params}`, { signal: controller.signal }).then(setReport)
+      .catch(err => { if (err.name !== 'AbortError') setError(err.message) }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
+    return () => controller.abort()
+  }, [year, assignmentId, areaId])
+  return <main><div className="teacher-heading"><div><div className="eyebrow">SAINS · SESI {year}</div><h1>Rekod Bidang</h1><p className="lead">TP tertinggi bagi setiap SK daripada pentaksiran yang disahkan.</p></div><button className="secondary" onClick={onBack}>Kembali</button></div>
+    <section className="panel"><div className="filters"><label>Kelas<select value={assignmentId} disabled={loadingOptions} onChange={e => { setAssignmentId(e.target.value); setAreaId('') }}><option value="">{loadingOptions ? 'Memuatkan kelas…' : 'Pilih kelas'}</option>{(options?.assignments || []).map(a => <option key={a.id} value={a.id}>Tingkatan {a.form_level} · {a.class_name}</option>)}</select></label><label>Bidang<select value={areaId} disabled={!assignmentId} onChange={e => setAreaId(e.target.value)}><option value="">Pilih bidang</option>{areas.map(a => <option key={a.id} value={a.id}>{a.code} {a.title}</option>)}</select></label></div>
+      {loading && <p role="status">Memuatkan rekod bidang…</p>}{error && <p className="error" role="alert">{error}</p>}
+      {report && (!report.students.length ? <p className="empty">Tiada murid aktif dalam kelas ini.</p> : <><p className="lead report-hint">Geser jadual untuk melihat semua SK. — bermaksud belum ditaksir.</p><div className="table-wrap report-table"><table><thead><tr><th>Nama murid</th>{report.standards.map(s => <th key={s.id}>{s.code}<br />{s.title}</th>)}</tr></thead><tbody>{report.students.map(student => <tr key={student.id}><th scope="row">{student.name}</th>{report.standards.map(s => <td key={s.id}>{student.tp[s.id] ? `TP${student.tp[s.id]}` : '—'}</td>)}</tr>)}</tbody></table></div></>)}
+    </section></main>
 }
 
 function AnalysisPanel({ year, onBack }) {

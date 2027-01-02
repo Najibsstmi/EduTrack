@@ -51,6 +51,12 @@ export default function StudentsPage() {
 
   const [classes, setClasses] = useState([])
   const [students, setStudents] = useState([])
+  const [academicYears, setAcademicYears] = useState([])
+  const [selectedYear, setSelectedYear] = useState(null)
+  const [historicalStudents, setHistoricalStudents] = useState([])
+  const [historicalClasses, setHistoricalClasses] = useState([])
+  const [historicalMappings, setHistoricalMappings] = useState([])
+  const [changingYear, setChangingYear] = useState(false)
   const [editingStudent, setEditingStudent] = useState(null)
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -83,6 +89,10 @@ export default function StudentsPage() {
     profile?.role === 'admin' ||
     profile?.role === 'school_admin'
   const isSsemj = school?.school_code === 'JEA1091'
+  const isCurrentYear = Number(selectedYear) === Number(setupConfig?.current_academic_year)
+  const displayedStudents = isCurrentYear ? students : historicalStudents
+  const displayedClasses = isCurrentYear ? classes : historicalClasses
+  const displayedMappings = isCurrentYear ? levelMappings : historicalMappings
 
   useEffect(() => {
     initPage()
@@ -142,6 +152,23 @@ export default function StudentsPage() {
     }
 
     setSetupConfig(configData)
+    const years = new Set([Number(configData.current_academic_year)])
+    let offset = 0
+    while (true) {
+      const { data: yearRows, error: yearError } = await supabase
+        .from('classes').select('academic_year').eq('school_id', profileData.school_id)
+        .order('academic_year', { ascending: false }).order('id', { ascending: true })
+        .range(offset, offset + 999)
+      if (yearError) {
+        alert(`Gagal memuatkan senarai sesi: ${yearError.message}`)
+        break
+      }
+      ;(yearRows || []).forEach((row) => years.add(Number(row.academic_year)))
+      if ((yearRows || []).length < 1000) break
+      offset += 1000
+    }
+    setAcademicYears([...years].filter(Number.isFinite).sort((a, b) => b - a))
+    setSelectedYear(Number(configData.current_academic_year))
 
     const loadedLevelMappings = await fetchSchoolLevelLabels({
       schoolId: profileData.school_id,
@@ -186,8 +213,11 @@ export default function StudentsPage() {
     setLoading(false)
   }
 
-  const loadEnrollments = async (schoolId, academicYear) => {
-    const { data, error } = await supabase
+  const fetchEnrollments = async (schoolId, academicYear) => {
+    const allRows = []
+    let offset = 0
+    while (true) {
+      const { data, error } = await supabase
       .from('student_enrollments')
       .select(`
         id,
@@ -214,14 +244,15 @@ export default function StudentsPage() {
       .eq('academic_year', academicYear)
       .eq('is_active', true)
       .order('id', { ascending: true })
+      .range(offset, offset + 999)
 
-    if (error) {
-      console.error(error)
-      alert(`Gagal load murid: ${error.message}`)
-      return
+      if (error) throw error
+      allRows.push(...(data || []))
+      if ((data || []).length < 1000) break
+      offset += 1000
     }
 
-    const mappedStudents = (data || []).map((row) => ({
+    const mappedStudents = allRows.map((row) => ({
       enrollment_id: row.id,
       school_id: row.school_id,
       academic_year: row.academic_year,
@@ -238,7 +269,44 @@ export default function StudentsPage() {
       status: 'active',
     }))
 
-    setStudents(mappedStudents)
+    return mappedStudents
+  }
+
+  const loadEnrollments = async (schoolId, academicYear) => {
+    try {
+      setStudents(await fetchEnrollments(schoolId, academicYear))
+    } catch (error) {
+      alert(`Gagal load murid: ${error.message}`)
+    }
+  }
+
+  const handleYearChange = async (year) => {
+    const nextYear = Number(year)
+    if (nextYear === Number(selectedYear)) return
+    setChangingYear(true)
+    try {
+      if (nextYear !== Number(setupConfig.current_academic_year)) {
+        const { data, error } = await supabase.from('classes')
+          .select('id, tingkatan, class_name, is_active')
+          .eq('school_id', profile.school_id).eq('academic_year', nextYear)
+          .order('tingkatan').order('class_name')
+        if (error) throw error
+        const [rows, mappings] = await Promise.all([
+          fetchEnrollments(profile.school_id, nextYear),
+          fetchSchoolLevelLabels({ schoolId: profile.school_id, academicYear: nextYear }),
+        ])
+        setHistoricalClasses(data || [])
+        setHistoricalStudents(rows)
+        setHistoricalMappings(mappings)
+      }
+      setSelectedYear(nextYear)
+      setSelectedClassFilter('Semua Kelas')
+      setSelectedTingkatan('')
+    } catch (error) {
+      alert(`Gagal memuatkan sesi ${nextYear}: ${error.message}`)
+    } finally {
+      setChangingYear(false)
+    }
   }
 
   const availableClassesForForm = useMemo(() => {
@@ -254,21 +322,26 @@ export default function StudentsPage() {
     return sortLevelsByDisplayOrder(raw, levelMappings)
   }, [classes, levelMappings])
 
+  const displayedTingkatan = useMemo(() => {
+    const raw = [...new Set(displayedClasses.map((c) => c.tingkatan).filter(Boolean))]
+    return sortLevelsByDisplayOrder(raw, displayedMappings)
+  }, [displayedClasses, displayedMappings])
+
   const availableClassesForSelectedTingkatan = useMemo(() => {
-    return classes
+    return displayedClasses
       .filter((c) => c.tingkatan === selectedTingkatan)
       .sort((a, b) =>
         String(a.class_name || '').localeCompare(String(b.class_name || ''), 'ms', {
           sensitivity: 'base',
         })
       )
-  }, [classes, selectedTingkatan])
+  }, [displayedClasses, selectedTingkatan])
 
   useEffect(() => {
-    if (!selectedTingkatan && availableTingkatan.length > 0) {
-      setSelectedTingkatan(availableTingkatan[0])
+    if (displayedTingkatan.length > 0 && !displayedTingkatan.includes(selectedTingkatan)) {
+      setSelectedTingkatan(displayedTingkatan[0])
     }
-  }, [availableTingkatan, selectedTingkatan])
+  }, [displayedTingkatan, selectedTingkatan])
 
   const handleGradeChange = (tingkatan) => {
     const matchedClass = classes.find((c) => c.tingkatan === tingkatan)
@@ -618,7 +691,7 @@ export default function StudentsPage() {
   }
 
   const filteredStudents = useMemo(() => {
-    let result = [...students]
+    let result = [...displayedStudents]
 
     const normalizedSelectedTingkatan = normalizeCompareText(selectedTingkatan)
     const normalizedSelectedClass = normalizeCompareText(selectedClassFilter)
@@ -685,7 +758,7 @@ export default function StudentsPage() {
     })
 
     return result
-  }, [isSsemj, students, selectedTingkatan, selectedClassFilter, selectedArtField, searchTerm])
+  }, [isSsemj, displayedStudents, selectedTingkatan, selectedClassFilter, selectedArtField, searchTerm])
 
   const handleDeleteStudent = (student) => {
     handleDelete(student)
@@ -706,7 +779,7 @@ export default function StudentsPage() {
               </div>
               <h1 className="text-3xl font-bold text-slate-900">Urus Murid</h1>
               <p className="mt-2 text-slate-600">
-                Data murid dibaca daripada student_profiles dan student_enrollments bagi tahun semasa.
+                Tahun akademik semasa: {setupConfig?.current_academic_year}. Pilih sesi pada senarai untuk melihat rekod tahun lain.
               </p>
             </div>
 
@@ -720,7 +793,7 @@ export default function StudentsPage() {
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-3">
+          {isCurrentYear ? <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
               onClick={() => navigate('/students/import')}
@@ -728,11 +801,11 @@ export default function StudentsPage() {
             >
               Import Murid CSV
             </button>
-          </div>
+          </div> : null}
         </div>
 
-        <div className="mb-6 rounded-2xl bg-white p-5 shadow-sm">
-          <h2 className="mb-4 text-xl font-semibold text-slate-900">Tambah Murid</h2>
+        {isCurrentYear ? <div className="mb-6 rounded-2xl bg-white p-5 shadow-sm">
+          <h2 className="mb-4 text-xl font-semibold text-slate-900">Tambah Murid — Sesi {setupConfig?.current_academic_year}</h2>
 
           <div className="grid gap-4 md:grid-cols-3">
             <input
@@ -810,11 +883,17 @@ export default function StudentsPage() {
               {saving ? 'Menyimpan...' : 'Tambah Murid'}
             </button>
           </div>
-        </div>
+        </div> : null}
 
         <div className="rounded-2xl bg-white p-5 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-xl font-semibold text-slate-900">Senarai Murid</h2>
+            <h2 className="text-xl font-semibold text-slate-900">Senarai Murid — Sesi {selectedYear}</h2>
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+              <span>Tahun akademik</span>
+              <select value={selectedYear || ''} onChange={(e) => handleYearChange(e.target.value)} disabled={changingYear} className="rounded-xl border border-slate-300 px-4 py-2 disabled:opacity-60">
+                {academicYears.map((year) => <option key={year} value={year}>{year}{year === Number(setupConfig?.current_academic_year) ? ' (semasa)' : ''}</option>)}
+              </select>
+            </label>
             <div className="text-sm text-slate-500">
               Jumlah murid: <strong>{filteredStudents.length}</strong>
             </div>
@@ -828,9 +907,9 @@ export default function StudentsPage() {
                 }}
                 className="rounded-xl border border-slate-300 px-4 py-2"
               >
-                {availableTingkatan.map((tingkatan) => (
+                {displayedTingkatan.map((tingkatan) => (
                   <option key={tingkatan} value={tingkatan}>
-                    {getDisplayLevel(tingkatan, levelMappings)}
+                    {getDisplayLevel(tingkatan, displayedMappings)}
                   </option>
                 ))}
               </select>
@@ -874,17 +953,17 @@ export default function StudentsPage() {
           </div>
 
           <p className="mb-4 mt-2 text-[13px] text-slate-500">
-            Murid yang disingkirkan tidak akan dipaparkan dalam input markah, analisis, dan sasaran akademik semasa.
+            {isCurrentYear ? 'Murid yang disingkirkan tidak akan dipaparkan dalam input markah, analisis, dan sasaran akademik semasa.' : 'Sesi terdahulu dipaparkan untuk rujukan sahaja. Maklumat profil ialah maklumat terkini.'}
           </p>
 
           <div className="mt-6">
             <h3 className="mb-4 text-lg font-semibold text-slate-900">
-              {getDisplayLevel(selectedTingkatan, levelMappings)}
+              {getDisplayLevel(selectedTingkatan, displayedMappings)}
             </h3>
 
             {filteredStudents.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 p-4 text-slate-500">
-                Tiada murid untuk {getDisplayLevel(selectedTingkatan, levelMappings)}.
+                Tiada murid untuk {getDisplayLevel(selectedTingkatan, displayedMappings)}.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -948,7 +1027,7 @@ export default function StudentsPage() {
                         </td>
                         <td className="px-4 py-3 text-sm">
                           <div className="flex flex-wrap gap-2">
-                            {isSchoolAdmin ? (
+                            {isCurrentYear && isSchoolAdmin ? (
                               <button
                                 type="button"
                                 onClick={() => openEditModal(student)}
@@ -957,13 +1036,13 @@ export default function StudentsPage() {
                                 Edit
                               </button>
                             ) : null}
-                            <button
+                            {isCurrentYear ? <button
                               type="button"
                               onClick={() => handleDeleteStudent(student)}
                               className="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold text-white hover:bg-red-700"
                             >
                               Singkir
-                            </button>
+                            </button> : null}
                           </div>
                         </td>
                       </tr>

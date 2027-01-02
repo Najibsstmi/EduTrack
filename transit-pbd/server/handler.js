@@ -66,6 +66,8 @@ export function createHandler({ db, schoolId, pepper, origin, adminProfileIds = 
       if (!user) return json({ error: 'Sesi tamat. Sila masuk semula.' }, 401)
       if (route === 'options' && method === 'GET') return json(await data.getOptions(user, Number(url.searchParams.get('year'))))
       if (route === 'analysis' && method === 'GET') return json(await data.analysis(user, Number(url.searchParams.get('year'))))
+      if (route === 'history' && method === 'GET') return json(await data.history(user, Number(url.searchParams.get('year'))))
+      if (route === 'area-report' && method === 'GET') return json(await data.areaReport(user, Number(url.searchParams.get('year')), url.searchParams.get('assignment_id'), url.searchParams.get('area_id')))
       if (route === 'assessment' && method === 'GET') return json(await data.getAssessment(user, url.searchParams.get('assignment_id'), url.searchParams.get('standard_id'), url.searchParams.get('date')))
       if (route === 'assessment' && method === 'POST') return json(await data.save(user, body))
       return json({ error: 'Permintaan tidak ditemui.' }, 404)

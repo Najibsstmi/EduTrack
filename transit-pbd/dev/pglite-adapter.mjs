@@ -7,7 +7,7 @@ export function createTestAdapter(db, adminId) {
   return {
     auth: { getUser: async (token) => token === 'test-admin-token' ? { data: { user: { id: adminId } }, error: null } : { data: {}, error: new Error('bad token') } },
     from(table) {
-      const filters = []; const values = []; let cols = '*'; let mode = 'select'; let body; let sort = ''
+      const filters = []; const values = []; let cols = '*'; let mode = 'select'; let body; let sort = ''; let paging = ''
       const q = {
         select(v = '*') { cols = v === '*' ? '*' : v.split(',').map(identifier).join(','); return this },
         eq(key, value) { values.push(value); filters.push(`${identifier(key)} = $${values.length}`); return this },
@@ -15,6 +15,7 @@ export function createTestAdapter(db, adminId) {
         not(key, op, value) { if (op !== 'is' || value !== null) throw new Error('unsupported'); filters.push(`${identifier(key)} is not null`); return this },
         in(key, list) { values.push(list); filters.push(`${identifier(key)} = any($${values.length})`); return this },
         order(key) { sort = ` order by ${identifier(key)}`; return this },
+        range(from, to) { paging = ` limit ${to - from + 1} offset ${from}`; return this },
         insert(value) { mode = 'insert'; body = value; return this },
         update(value) { mode = 'update'; body = value; return this },
         async execute(single = false) {
@@ -31,7 +32,7 @@ export function createTestAdapter(db, adminId) {
             }
             if (filters.length && mode !== 'insert') sql += ` where ${filters.join(' and ')}`
             if (mode === 'update') sql += ` returning ${cols}`
-            if (mode === 'select') sql += sort
+            if (mode === 'select') sql += sort + paging
             const result = await db.query(sql, params)
             if (single && result.rows.length > 1) return { data: null, error: new Error('Multiple rows') }
             return { data: single ? result.rows[0] || null : result.rows, error: null }

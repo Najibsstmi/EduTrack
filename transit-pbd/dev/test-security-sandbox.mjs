@@ -82,6 +82,9 @@ try {
   const otherCookie = otherLogin.headers.get('set-cookie').split(';')[0]
   assert.deepEqual((await (await send('route=options&year=2027','GET',null,{cookie:otherCookie})).json()).assignments,[])
   assert.equal((await send(query(ids.assignmentA,ids.standardA),'GET',null,{cookie:otherCookie})).status,403)
+  assert.equal((await send(`route=area-report&year=2027&assignment_id=${ids.assignmentA}&area_id=${ids.areaA}`,'GET',null,{cookie:otherCookie})).status,403)
+  assert.equal((await send(`route=area-report&year=2027&assignment_id=${ids.assignmentB}&area_id=${ids.areaB}`,'GET',null,{cookie})).status,403)
+  assert.deepEqual((await (await send('route=history&year=2027','GET',null,{cookie:otherCookie})).json()).rows,[])
   for (let attempt = 0; attempt < 4; attempt++) {
     assert.equal((await send('route=login','POST',{teacher_id:ids.accessC,pin:'PIN-salah',remember:false})).status,401)
   }
@@ -101,6 +104,10 @@ try {
   assert.equal(confirmed.status,'confirmed')
   const revision = await send('route=assessment','POST',{...valid,expected_version:confirmed.version,confirm:true,results:valid.results.map(r=>({...r,tp:4}))},{cookie})
   assert.equal(revision.status,200)
+  const report = await send(`route=area-report&year=2027&assignment_id=${ids.assignmentA}&area_id=${ids.areaA}`,'GET',null,{cookie})
+  assert.equal(report.status,200); assert.equal((await report.json()).students[0].tp[ids.standardA],4)
+  const ownHistory = await send('route=history&year=2027','GET',null,{cookie})
+  assert.equal(ownHistory.status,200); assert.equal((await ownHistory.json()).rows.length,1)
   assert.equal((await send('route=assessment','POST',{...valid,expected_version:confirmed.version},{cookie})).status,409)
   const history = await db.from('transit_assessment_history').select('id,action').eq('assessment_id',confirmed.id).order('id')
   assert.ifError(history.error)
